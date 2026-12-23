@@ -1,0 +1,40 @@
+# generated
+build/
+dist/
+*.o
+*.obj
+*.exe
+__pycache__/
+*.pyc
+
+# game data: NEVER in the repository
+originals/
+dati/
+*.ipf
+*.adf
+*.uss
+*.rom
+*.bin
+
+
+# runtime files
+saves/
+config/
+logs/
+*.sav
+*.wav
+*.bmp
+
+# local notes and work files
+CLAUDE.md
+CLAUDE.local.md
+documentazione/
+/*.txt
+!/CMakeLists.txt
+/tools/*
+!/tools/bmp_png.py
+!/tools/crc_immagine.py
+!/tools/crea_immagine.c
+!/tools/m68k-recomp-core.patch
+!/tools/release.py
+!/tools/rinomina_simboli.cmake

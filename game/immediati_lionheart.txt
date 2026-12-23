@@ -1,0 +1,68 @@
+# Gli immediati che il gioco riscrive dentro le istruzioni (codice automodificante).
+# Per le istruzioni a questi indirizzi il C generato legge l'immediato dalla memoria a ogni
+# esecuzione (amigarecomp/recompiler/src/salti_calcolati.h).  Un indirizzo esadecimale per
+# riga; il resto della riga e' un commento.  Trovati confrontando il hunk CODE con la memoria
+# di WinUAE nel livello 1 (build/winuae/confronta_codice.py, siti_smc.py).
+
+1153E8   move.w #BPLCON0,$7C102  (scritto da $114EE4, $1069A0, $10B918: $5600 nel livello 1)
+1150A0   move.l #BLTAMOD:BLTDMOD,$64(A6)  (scritto da $114FE8)
+115876   move.l #BLTAMOD:BLTDMOD,$64(A6)  (scritto da $114FEE)
+
+# 16:9 (game/lionheart_largo.c, tabella LARGO): le costanti della larghezza, scritte quando cambia il formato
+114E94   mulu.w #larghezza riga del buffer
+114EC0   mulu.w #larghezza riga*16
+115062   BLTAMOD:BLTDMOD dei tile (la prima parola la scrive il gioco, $114FF4)
+1153C8   mulu.w #4 righe di piani
+1153DC   mulu.w #3 righe di piani
+11440A   mulu.w #3 righe di piani
+115404   addi.l: piani
+115416   addi.l: piani
+115428   addi.l: piani
+11543C   addi.l: piani
+11544E   addi.l: piani
+115460   addi.l: piani
+115472   addi.l: piani
+115484   addi.l: piani
+115496   addi.l: piani
+114412   addi.l: piani
+11441E   addi.l: piani
+111C70   ritaglio degli oggetti
+111CA8   ritaglio degli oggetti (maschera)
+111DAA   ritaglio
+111EC2   ritaglio
+111FAE   ritaglio
+1120DE   ritaglio
+111E28   addi.l: piani
+112030   addi.l: piani
+111EF2   modulo
+112116   modulo
+114BF4   maschera dei tile
+114BFA   maschera dei tile
+114C00   maschera dei tile
+1035D0   maschera dei tile
+1035D6   maschera dei tile
+1035DC   maschera dei tile
+10DDDA   maschera dei tile
+10DDE4   maschera dei tile
+10DDEA   maschera dei tile
+103684   ragno
+103696   ragno
+115A50   telecamera
+115A66   telecamera
+115A6C   telecamera
+115A80   telecamera
+115A04   telecamera
+115A32   telecamera
+105264   limite destro
+108F52   attivazione
+1106BA   attivazione
+11068E   attivazione
+110662   attivazione
+110686   attivazione (a sinistra)
+11065A   attivazione (a sinistra)
+11092C   sparizione
+110930   sparizione
+10EFF0   oggetti dal bordo destro
+10F3B4   oggetti dal bordo destro
+10FAFA   oggetti dal bordo destro
+104930   addi.l: puntatori dei 6 piani dopo il pannello (20 righe)

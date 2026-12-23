@@ -1,0 +1,134 @@
+# game.toml - Lionheart (Amiga, Thalion 1992)
+#
+# L'immagine nasce da tools/lionheart_immagine.py: l'eseguibile "Lionheart" del
+# disco 1 e' un eseguibile Amiga impacchettato con Imploder; il flusso
+# decompresso contiene i 7 hunk originali (CODE, BSS, 5 DATA) messi da $10000.
+# Il programma si carica a base $100000 (rilocato da AmigaDOS): sotto resta
+# libera la chip RAM $2000-$466D6 dove il gioco carica e decompone gli overlay
+# x_?.INT/EXT (gli indirizzi assoluti del programma seguono la base).
+
+[game]
+output_prefix = "lionheart"
+annotations = "lionheart_annotations.csv"
+discovery_files = ["funzioni_scoperte.toml"]
+
+[ram_layout]
+game_mode      = 0x000000
+vint_runcount  = 0x000000
+vint_routine   = 0x000000
+plc_pending    = 0x000000
+initial_ssp    = 0x003E0000
+vbla_stack     = 0x003E0000
+intr_stack     = 0x003E0000
+player_object  = 0x000000
+level_modes    = []
+
+# Agganci (kind = "game_hook"): prima dell'istruzione il C generato chiama
+# g_game_spec.instruction_hook (game/lionheart_spec.c).
+# $12AD08 apri file, $10BD2 leggi, $10BEA chiudi: il caricatore del disco del
+# gioco, servito dai file dei dischi (HLE come fa WHDLoad; LIONHEART_DISCO_ORIGINALE
+# per lasciare il codice vero).
+[[widescreen_site]]
+addr = 0x11AD08
+kind = "game_hook"
+
+[[widescreen_site]]
+addr = 0x102BD2
+kind = "game_hook"
+
+[[widescreen_site]]
+addr = 0x102BEA
+kind = "game_hook"
+
+# $118AC: prepara A5 = CIA-B e A6 = $DFF000 se $1283D (prova: LIONHEART_FORZA_A5)
+[[widescreen_site]]
+addr = 0x1028AC
+kind = "game_hook"
+
+# $12B18E: programmazione del controller del disco (prova: LIONHEART_FORZA_A5)
+[[widescreen_site]]
+addr = 0x11B18E
+kind = "game_hook"
+
+# $117522: ingresso del decrunch Imploder.  Se il decrunch copre il proprio
+# ritorno (overlay sul posto) la memoria vera la segue l'interprete
+# (game/lionheart_spec.c, passa_all_interprete).
+[[widescreen_site]]
+addr = 0x117522
+kind = "game_hook"
+
+# $104EE4: un NOP che il gioco cambia in RTS ($105102) e rimette ($1026C8, $1027D2, $103144):
+# l'aggancio guarda la memoria e, se c'e' RTS, esce dalla funzione $104E88 (game/lionheart_spec.c).
+[[widescreen_site]]
+addr = 0x104EE4
+kind = "game_hook"
+
+# $100590: "Quit" confermato nel menu: si chiude il programma invece di tornare ad AmigaDOS (game/lionheart_spec.c)
+[[widescreen_site]]
+addr = 0x100590
+kind = "game_hook"
+
+# $10044E: il ciclo del livello dopo l'attesa del quadro ($100444): la pila e' sempre la stessa,
+# il punto dei savestate (game/lionheart_spec.c).
+[[widescreen_site]]
+addr = 0x10044E
+kind = "game_hook"
+
+# $102C8A: il gioco prepara lo schermo: qui si cambia il formato 4:3 / 16:9 (game/lionheart_largo.c)
+[[widescreen_site]]
+addr = 0x102C8A
+kind = "game_hook"
+
+# $114E32: 16:9: la telecamera iniziale
+[[widescreen_site]]
+addr = 0x114E32
+kind = "game_hook"
+
+# $114E70: 16:9: Valdyn
+[[widescreen_site]]
+addr = 0x114E70
+kind = "game_hook"
+
+# $114F3C: 16:9: la colonna che entra da destra
+[[widescreen_site]]
+addr = 0x114F3C
+kind = "game_hook"
+
+# $115010: 16:9: la fine del buffer
+[[widescreen_site]]
+addr = 0x115010
+kind = "game_hook"
+
+# $11585A: 16:9: i tile segnati nelle maschere
+[[widescreen_site]]
+addr = 0x11585A
+kind = "game_hook"
+
+# $1109C0: 16:9: gli oggetti lontani spariscono (e si riarmano) come in 4:3
+[[widescreen_site]]
+addr = 0x11097A
+kind = "game_hook"
+
+[[widescreen_site]]
+addr = 0x1109C0
+kind = "game_hook"
+
+# $10486E: il pavimento dei boss con la telecamera ancora prima dell'arena (game/lionheart_largo.c)
+[[widescreen_site]]
+addr = 0x10486E
+kind = "game_hook"
+
+# $115E50: i colori del cielo del quadro: sfumatura a 24 bit (game/lionheart_cielo.c)
+[[widescreen_site]]
+addr = 0x115E50
+kind = "game_hook"
+
+[functions]
+# $100000: l'ingresso dell'eseguibile (inizio del hunk 0 originale).
+# $100190: il gestore che il gioco installa nel vettore trap #0 e chiama subito.
+# $1001C8: la funzione che passa a Supervisor (A5), finisce con rte.
+extra = [0x100000, 0x100190, 0x1001C8]
+# $2000 e $4F000 sono gli ingressi degli overlay in chip RAM (il gioco li chiama
+# ma li carica a runtime): dall'immagine base sarebbero zeri tradotti come codice
+# (funzioni enormi).  Li esegue l'interprete finche' l'overlay non ha una sua versione.
+blacklist = [0x2000, 0x4F000]

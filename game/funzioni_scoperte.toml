@@ -1,0 +1,8 @@
+# Il codice che l'interprete ha trovato giocando, aggiunto da solo
+# (game/lionheart_musashi.c): alla prossima build diventa C.  Solo indirizzi,
+# nessun dato del gioco.
+# Con gli overlay la raccolta automatica e' spenta (LIONHEART_SEGNA_SCOPERTE):
+# gli indirizzi scoperti sarebbero dell'overlay, non dell'immagine tradotta.
+[functions]
+extra = [
+]

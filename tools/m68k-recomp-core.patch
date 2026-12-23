@@ -1,0 +1,34 @@
+diff --git a/profiles/genesis/code_generator.c b/profiles/genesis/code_generator.c
+index 5715dee..0285209 100644
+--- a/profiles/genesis/code_generator.c
++++ b/profiles/genesis/code_generator.c
+@@ -2028,8 +2028,10 @@ static void emit_instr(FILE *f, const GenesisRom *rom,
+         /* TRAP #N: vectors 0x20..0x2F. Hand off to the runtime; on Sonic
+          * this aborts loud since no trap is expected in steady state. */
+         emit_cycle_accounting(f, "  ", estimate_cycles(instr));
+-        fprintf(f, "  m68k_trap_vector(0x%02Xu); return;\n",
+-                0x20u + (unsigned)(instr->imm32 & 0xF));
++        /* il PC in pila deve essere quello DOPO il trap: il gestore finisce con rte
++         * e ci torna (Lionheart usa trap #0 per entrare in supervisore e poi continua) */
++        fprintf(f, "  g_cpu.PC = 0x%06Xu; m68k_trap_vector(0x%02Xu); return;\n",
++                addr + 2, 0x20u + (unsigned)(instr->imm32 & 0xF));
+         *skip_until_label = true;
+         break;
+ 
+@@ -2038,7 +2040,7 @@ static void emit_instr(FILE *f, const GenesisRom *rom,
+         /* Vector 7 — only fires when V is set. Falls through otherwise. */
+         fprintf(f, "  if (g_cpu.SR & %s) {\n", SR_V);
+         emit_cycle_accounting(f, "    ", estimate_cycles(instr));
+-        fprintf(f, "    m68k_trap_vector(7u); return;\n");
++        fprintf(f, "    g_cpu.PC = 0x%06Xu; m68k_trap_vector(7u); return;\n", addr + 2);
+         fprintf(f, "  }\n");
+         break;
+ 
+@@ -5072,6 +5074,7 @@ bool codegen_emit(const GenesisRom *rom, const FunctionList *funcs,
+ 
+     fprintf(f_dispatch,
+         "static FuncPtr recomp_find_func(uint32_t addr) {\n"
++        "    if (g_recomp_indirizzo_bloccato && g_recomp_indirizzo_bloccato(addr)) return NULL;\n"
+         "    int lo = 0, hi = %d;\n"
+         "    while (lo < hi) {\n"
+         "        int mid = lo + (hi - lo) / 2;\n"

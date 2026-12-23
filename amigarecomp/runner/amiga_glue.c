@@ -1386,6 +1386,9 @@ int main(int argc, char **argv) {
         static const char *const aspetti[AMIGA_ASPETTI] = { "PAL (4:3)", "NTSC (4:3)", "Square pixels" };
         gi.aspect_labels = aspetti;
         gi.num_aspect_labels = AMIGA_ASPETTI;
+        static char cache[1100];               /* l'ultimo disco scelto: in config/, non accanto all'eseguibile */
+        amiga_percorso(cache, sizeof cache, "config", "rom.cfg");
+        gi.rom_cache_path = cache;
         int rc = recomp_launcher_run_window(gi.name, &io, &gi, ".", file, scelto, sizeof scelto);
         if (rc != 0) return 0;
         if (scelto[0]) file = scelto;

@@ -16,7 +16,9 @@ Download the latest build from [Releases](https://github.com/SirL0LL0/Lionheart_
    automatically).
 3. Start `LionheartRecomp.exe`, choose disk 1 in the launcher if it is not found, and play.
 
-To jump with a button, choose **Joystick: 2 Buttons** in the game's Options screen.
+For widescreen, set **Screen format** to 16:9 in the launcher settings (the first start uses the original 4:3).
+
+To jump with a button, choose **Joystick: 2 Buttons** in the game's options.
 
 ## Supported disks
 

@@ -180,7 +180,7 @@ static int s_gancio_installato;
  * dei boss ($10333E) non e' tradotta: senza, il buffer del 16:9 restava nella chip RAM sopra il pavimento. */
 static int aggancio_di_passaggio(uint32_t pc) {
     switch (pc) {
-    case 0x100590u: case 0x102C8Au: case 0x10486Eu: case 0x11097Au: case 0x1109C0u: case 0x114E32u: case 0x114E70u: case 0x114F3Cu: case 0x115010u: case 0x115E50u: return 1;
+    case 0x100590u: case 0x100674u: case 0x102C8Au: case 0x10486Eu: case 0x10D3D0u: case 0x110560u: case 0x1106EEu: case 0x110706u: case 0x110738u: case 0x11097Au: case 0x1109C0u: case 0x114E32u: case 0x114E70u: case 0x114F3Cu: case 0x115010u: case 0x115DCCu: case 0x115E50u: return 1;
     }
     return 0;
 }
@@ -207,6 +207,13 @@ static void gancio_istruzione(unsigned int pc) {
         s_ferma = 1;
         m68k_end_timeslice();
     }
+}
+
+/* diagnostica: dove sta l'interprete adesso */
+void lionheart_registri_interprete(void) {
+    fprintf(stderr, "[interprete] PC %06X", m68k_get_reg(NULL, M68K_REG_PPC));
+    for (int i = 0; i < 16; i++) fprintf(stderr, " %c%d=%X", i < 8 ? 'D' : 'A', i & 7, m68k_get_reg(NULL, M68K_REG_D0 + i));
+    fprintf(stderr, "\n");
 }
 
 /* LIONHEART_TRACCIA_RIT letta una volta: getenv a ogni giro dell'interprete costava piu' del codice */

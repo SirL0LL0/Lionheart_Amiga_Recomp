@@ -21,7 +21,10 @@
 #include "lionheart_trucchi.h"
 #include "lionheart_largo.h"
 #include "lionheart_cielo.h"
+#include "lionheart_zoom.h"
 #include "lionheart_catapulte.h"
+#include "lionheart_catene.h"
+#include "lionheart_mine.h"
 #include "amiga_paula.h"
 #include "amiga_ingressi.h"
 #include "amiga_stato.h"
@@ -60,6 +63,7 @@ static uint64_t s_osserva_dopo;
 static long s_osserva_volte;
 static int osserva_scrittura(uint32_t a, int blitter) {
     if (a < s_osserva_da || a >= s_osserva_a || g_os_quadri < s_osserva_dopo) return 0;
+    if (getenv("LIONHEART_OSSERVA_ESCI")) { extern void lionheart_registri_interprete(void); lionheart_registri_interprete(); exit(0); }   /* la pila del C la stampa il runner */
     if (s_osserva_volte++ < 4000)
         fprintf(stderr, "[osserva] q%llu riga %u %s scrive $%06X = %04X (rit $%06X)\n", (unsigned long long)g_os_quadri,
                 (unsigned)(g_cycle_accumulator / g_amiga_cpu_x / 454u), blitter ? "blitter" : "CPU",
@@ -213,6 +217,17 @@ static void nel_mondo_effetti(uint32_t addr) {
     scambia_mondo();
 }
 
+/* Si carica un file: la musica e gli strumenti in memoria stanno per cambiare.  Un effetto ancora in corso userebbe
+ * puntatori vecchi, e le forme d'onda che il player ritocca ($11A6BE) finirebbero ovunque: cambiando livello con un
+ * suono in corso si rovinavano la copper list e lo schermo.  Gli effetti si fermano; il prossimo rifa' la copia */
+void lionheart_effetti_ferma(void) {
+    if (!s_sfx_pronto || s_sfx_annidato) return;
+    s_sfx_pronto = 0;
+    g_amiga_paula_banco = 4;
+    m68k_write16(0xDFF096u, 0x000Fu);
+    g_amiga_paula_banco = 0;
+}
+
 #include "amiga_stato.h"
 static void stato_gioco(amiga_stato_t *st) {        /* savestate: lo stato degli effetti */
     amiga_stato_blocco(st, s_sfx_a, sizeof s_sfx_a);
@@ -264,8 +279,25 @@ int lionheart_effetti_aggancio(uint32_t addr) {
     return 1;
 }
 
+/* L'ultimo boss ($10D3D0): a ogni colpo la stanza prende una di sei tavolozze ($10D426, $20 byte l'una), 0-5 secondo
+ * l'energia rimasta (da 269, una ogni 53 punti).  Con 1-4 punti il conto da' 6: il gioco copiava come colori le
+ * istruzioni che seguono la tabella, e la stanza restava azzurra fino al finale.  Con danno 7 (269 = 38 * 7 + 3) capita
+ * sempre, al penultimo colpo; e' cosi' anche sull'Amiga.  Vale l'ultima tavolozza; un salvataggio gia' rovinato si
+ * ripara (il colore 11 no: e' la parete che pulsa) */
+#define TAVOLOZZE  0x10D426u
+#define COLORI     0x7C154u                                  /* nella copper list: registro e valore, da COLOR00 */
+static void tavolozza_persa(void) {
+    if (m68k_read16(COLORI) != 0x180u) return;
+    for (uint32_t k = 0; k < 16; k++) if (k != 11 && m68k_read16(COLORI + 2u + k * 4u) != m68k_read16(TAVOLOZZE + 6u * 32u + k * 2u)) return;
+    for (uint32_t k = 0; k < 16; k++) if (k != 11) m68k_write16(COLORI + 2u + k * 4u, m68k_read16(TAVOLOZZE + 5u * 32u + k * 2u));
+}
+
 static int prima_istruzione(uint32_t pc) {
+    if (pc == 0x10D3D0u) { if ((int16_t)g_cpu.D[2] > 5) g_cpu.D[2] = 5; return 0; }
+    lionheart_mine_aggancio(pc);                             /* prima dello zoom, che prende nota di cosa si disegna */
+    lionheart_zoom_aggancio(pc);
     if (lionheart_largo_aggancio(pc)) return 1;
+    lionheart_catene_aggancio(pc);
     if (pc == 0x115E50u) { lionheart_cielo_aggancio(); return 0; }
     /* il ciclo del livello, dopo l'attesa del quadro: qui la pila del C e' sempre uguale, i savestate
      * del menu (F5/F9) si fanno qui */
@@ -273,6 +305,7 @@ static int prima_istruzione(uint32_t pc) {
         s_ultimo_ciclo = g_os_quadri;
         lionheart_trucchi_ciclo(esegui);
         lionheart_catapulte_ciclo(esegui);
+        tavolozza_persa();
         if (amiga_stato_in_attesa()) amiga_stato_esegui();
         return 0;
     }
@@ -407,6 +440,7 @@ static void avvia_gioco(void) {
     lionheart_trucchi_avvia();
     lionheart_largo_avvia();
     lionheart_cielo_avvia();
+    lionheart_zoom_avvia();
     lionheart_avvia();                       /* il sistema finto: basi, ExecBase, vettori */
     osserva_prepara();                       /* LIONHEART_OSSERVA */
     g_cpu.A[7] = PILA;

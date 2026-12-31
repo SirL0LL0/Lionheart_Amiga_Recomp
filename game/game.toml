@@ -113,6 +113,35 @@ kind = "game_hook"
 addr = 0x1109C0
 kind = "game_hook"
 
+# $115DCC: zoom: cosa si vedra' nel prossimo quadro (game/lionheart_zoom.c)
+[[widescreen_site]]
+addr = 0x115DCC
+kind = "game_hook"
+
+# $10D3D0: ultimo boss: la tavolozza dopo l'ultima (game/lionheart_spec.c)
+[[widescreen_site]]
+addr = 0x10D3D0
+kind = "game_hook"
+
+# $110560: i pezzi di un oggetto tolto si cancellano anche dallo schermo (game/lionheart_catene.c)
+[[widescreen_site]]
+addr = 0x110560
+kind = "game_hook"
+
+# $1106EE: zoom: gli oggetti nascono ai bordi della vista (game/lionheart_zoom.c)
+[[widescreen_site]]
+addr = 0x1106EE
+kind = "game_hook"
+
+# $110706, $110738: volo sul drago: le mine nascono solo vicino allo schermo (game/lionheart_mine.c)
+[[widescreen_site]]
+addr = 0x110706
+kind = "game_hook"
+
+[[widescreen_site]]
+addr = 0x110738
+kind = "game_hook"
+
 # $10486E: il pavimento dei boss con la telecamera ancora prima dell'arena (game/lionheart_largo.c)
 [[widescreen_site]]
 addr = 0x10486E

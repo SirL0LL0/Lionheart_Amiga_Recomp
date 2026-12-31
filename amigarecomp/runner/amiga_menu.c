@@ -152,6 +152,8 @@ void amiga_menu_disegna(uint32_t *q, int L, int A) {
     if (spazio > lista) spazio = lista;
     int h = testa + spazio + piede, y0 = (A - h) / 2;
     if (y0 < 0) y0 = 0;
+    /* il riquadro: al centro, largo quanto serve alle voci */
+    int lato = L > 360 ? (L - 328) / 2 : 16, destra = L - lato;
     int scorri = 0;
     if (lista > spazio && s_scelta >= 0 && s_scelta < s_n) {
         scorri = pos[s_scelta] + riga / 2 - spazio / 2;
@@ -159,13 +161,13 @@ void amiga_menu_disegna(uint32_t *q, int L, int A) {
         if (scorri < 0) scorri = 0;
     }
     rettangolo(q, L, A, 0, 0, L, A, 0, 1);                          /* il gioco in penombra */
-    rettangolo(q, L, A, 16, y0, L - 16, y0 + h, blu, 0);            /* colori del Workbench 1.3 */
-    rettangolo(q, L, A, 16, y0, L - 16, y0 + riga + 2, arancio, 0);
+    rettangolo(q, L, A, lato, y0, destra, y0 + h, blu, 0);            /* colori del Workbench 1.3 */
+    rettangolo(q, L, A, lato, y0, destra, y0 + riga + 2, arancio, 0);
     {   /* il nome del gioco (GameSpec), in maiuscolo come il resto del font */
         char titolo[64];
         snprintf(titolo, sizeof titolo, TT("%s - PAUSA", "%s - PAUSED"), g_game_spec.display_name ? g_game_spec.display_name : "AMIGA");
         for (char *c = titolo; *c; c++) if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
-        testo(q, L, A, 24, y0 + 2, bianco, titolo);
+        testo(q, L, A, lato + 8, y0 + 2, bianco, titolo);
     }
     int alto = y0 + testa, basso = alto + spazio;
     for (int i = 0; i < s_n; i++) {
@@ -174,13 +176,13 @@ void amiga_menu_disegna(uint32_t *q, int L, int A) {
         char t[64] = "";
         s_voci[i]->etichetta(t, sizeof t);
         int on = attiva(i);
-        if (i == s_scelta && on) rettangolo(q, L, A, 20, y - 1, L - 20, y + riga - 1, 0xFF002244u, 0);
-        testo(q, L, A, 28, y, !s_voci[i]->azione ? giallo : on ? (i == s_scelta ? arancio : bianco) : grigio, t);
+        if (i == s_scelta && on) rettangolo(q, L, A, lato + 4, y - 1, destra - 4, y + riga - 1, 0xFF002244u, 0);
+        testo(q, L, A, lato + 12, y, !s_voci[i]->azione ? giallo : on ? (i == s_scelta ? arancio : bianco) : grigio, t);
     }
-    if (scorri > 0) testo(q, L, A, L - 32, alto, giallo, "^");      /* altre voci sopra / sotto */
-    if (scorri < lista - spazio) testo(q, L, A, L - 32, basso - riga, giallo, "v");
+    if (scorri > 0) testo(q, L, A, destra - 16, alto, giallo, "^");      /* altre voci sopra / sotto */
+    if (scorri < lista - spazio) testo(q, L, A, destra - 16, basso - riga, giallo, "v");
     if (s_avviso[0] && SDL_GetTicks() < s_avviso_fino)
-        testo(q, L, A, 28, basso + 4, giallo, s_avviso);
+        testo(q, L, A, lato + 12, basso + 4, giallo, s_avviso);
 }
 
 /* a menu chiuso: solo l'avviso, in fondo a cio' che si vede (savestate da F5/F9) */

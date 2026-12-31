@@ -54,6 +54,9 @@ void amiga_video_gl_aspetto(int aspetto);              /* ASPETTO_* */
 void amiga_video_gl_presenta(const uint32_t *pixel);   /* quadro 320x256 ARGB */
 /* come presenta, con l'area dell'immagine data (le prove: --foto-filtri) */
 void amiga_video_gl_presenta_area(const uint32_t *pixel, int colonne, int righe);
+/* un disegno ARGB w x h (il menu) sopra tutta la finestra, a pixel netti, ad ogni presentazione; NULL = niente */
+void amiga_video_gl_sopra(const uint32_t *pixel, int w, int h);
+void amiga_video_gl_finestra(int *w, int *h);          /* in pixel */
 void amiga_video_gl_presenta_alto(const uint32_t *pixel);   /* quadro 2x (hires/interlacciato) */
 /* la finestra in un BMP (ultimo quadro presentato) */
 int  amiga_video_gl_foto(const char *file);

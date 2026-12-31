@@ -27,6 +27,8 @@ uint64_t g_amiga_letture_vhpos;     /* diagnostica: letture di VHPOSR */
 static uint16_t s_custom[0x100];
 static void scrivi_colore(int n, uint16_t v);
 uint32_t (*g_amiga_colore_24)(uint32_t a, uint16_t v);
+void (*g_amiga_colori_riga)(int y, const uint16_t *amiga, uint32_t *tavolozza);
+int g_amiga_scena;
 static uint32_t s_tavolozza[256];
 static uint32_t s_col_24;                       /* il colore a 24 bit della MOVE del copper in corso */
 static void sprite_puntatore(uint32_t reg);
@@ -696,6 +698,61 @@ static int s_destra_quadro, s_destra_visto, s_destra_piani;   /* questo quadro e
 int g_amiga_pf2_riga, g_amiga_pf2_periodo;
 static int s_solo_pf;                /* AMIGA_SOLO_PF=1 o 2: si vede un playfield solo */
 
+/* zoom: cio' che serve al gioco per comporre la vista (amiga_hw.h) */
+static amiga_riga_t s_righe[AMIGA_ALTEZZA];
+static uint32_t s_sotto[AMIGA_LARGHEZZA * AMIGA_ALTEZZA];
+static uint8_t s_strati[AMIGA_LARGHEZZA * AMIGA_ALTEZZA], s_masc[AMIGA_LARGHEZZA * AMIGA_ALTEZZA];
+static uint8_t s_interi[AMIGA_LARGHEZZA * AMIGA_ALTEZZA], *s_interi_riga;
+static uint8_t *s_masc_riga;                    /* NULL con lo zoom spento */
+static int s_bordo_passo, s_vista_w, s_vista_h;
+const amiga_riga_t *amiga_hw_riga(int y) { return y >= 0 && y < AMIGA_ALTEZZA && s_righe[y].valida ? &s_righe[y] : NULL; }
+const uint32_t *amiga_hw_sotto(void) { return s_sotto; }
+const uint8_t *amiga_hw_sprite_interi(void) { return s_interi; }
+const uint8_t *amiga_hw_strato(void) { return s_strati; }
+const uint8_t *amiga_hw_maschera_sprite(void) { return s_masc; }
+uint32_t *amiga_hw_quadro_scrivibile(void) { return s_quadro; }
+void amiga_hw_vista(int colonne, int righe) { s_vista_w = colonne; s_vista_h = righe; }
+
+static uint32_t s_oltre[AMIGA_ALTEZZA][AMIGA_LARGHEZZA];
+static uint8_t s_oltre_canale[AMIGA_ALTEZZA][AMIGA_LARGHEZZA];
+uint32_t amiga_hw_sprite_oltre(int x, int y, uint8_t *canale) {
+    x += AMIGA_OLTRE;
+    if (x < 0 || x >= AMIGA_LARGHEZZA || y < 0 || y >= AMIGA_ALTEZZA) return 0;
+    *canale = s_oltre_canale[y][x];
+    return s_oltre[y][x];
+}
+
+static struct { int si, x, y; } s_dove[8];
+int amiga_hw_sprite_dove(int n, int *x, int *y) { *x = s_dove[n].x; *y = s_dove[n].y; return s_dove[n].si; }
+
+/* zoom: gli sprite di questa riga senza il ritaglio della finestra (sprite_riga li ha appena letti) */
+static void sprite_oltre(int y, int h0) {
+    memset(s_oltre[y], 0, sizeof s_oltre[y]);
+    if (y == 0) memset(s_dove, 0, sizeof s_dove);
+    for (int n = 0; n < 8 && y >= 18; n++)
+        if (s_spr[n].attivo && !s_dove[n].si) { s_dove[n].si = 1; s_dove[n].x = s_spr[n].hstart - h0; s_dove[n].y = y; }
+    for (int coppia = 3; coppia >= 0; coppia--) {
+        canale_sprite_t *p = &s_spr[coppia * 2], *d = &s_spr[coppia * 2 + 1];
+        int unito = d->attaccato && d->attivo && p->attivo;
+        for (int lato = 1; lato >= 0; lato--) {
+            canale_sprite_t *s = lato ? d : p;
+            if (!s->attivo || (unito && lato == 0)) continue;
+            canale_sprite_t *b = unito ? p : s;
+            for (int i = 0; i < 16; i++) {
+                int x = b->hstart + i - h0, c = ((b->a >> (15 - i)) & 1) | ((b->b >> (15 - i)) & 1) << 1;
+                if (unito) {
+                    int xd = b->hstart + i - d->hstart;
+                    if (xd >= 0 && xd < 16) c |= ((d->a >> (15 - xd)) & 1) << 2 | ((d->b >> (15 - xd)) & 1) << 3;
+                }
+                x += AMIGA_OLTRE;
+                if (!c || x < 0 || x >= AMIGA_LARGHEZZA) continue;
+                s_oltre[y][x] = s_tavolozza[16 + (unito ? c : coppia * 4 + c)];
+                s_oltre_canale[y][x] = (uint8_t)(coppia * 2 + lato + 1 + (unito ? 0x40 : 0));
+            }
+        }
+    }
+}
+
 static int s_destra_riga;                       /* colonne in piu' a destra in questa riga */
 static void sprite_disegna(uint32_t *out, int h0, int dbl) {
     uint16_t con2 = s_custom[0x104 / 2], con4 = g_amiga_aga ? s_custom[0x10C / 2] : 0x0011;
@@ -723,10 +780,12 @@ static void sprite_disegna(uint32_t *out, int h0, int dbl) {
                     if (!c) continue;
                     indice = (lato ? base_dispari : base_pari) + coppia * 4 + c;
                 }
+                if (s_masc_riga && !unito) s_interi_riga[x] = (uint8_t)indice;
                 int strato = s_strato[x];
                 if (strato == 1 && coppia >= (dbl ? pf1p : pf2p)) continue;
                 if (strato == 2 && coppia >= pf2p) continue;
                 out[x] = s_tavolozza[indice & 255];
+                if (s_masc_riga) s_masc_riga[x] = (uint8_t)(coppia * 2 + lato + 1 + (unito ? 0x40 : 0));
             }
         }
     }
@@ -737,11 +796,12 @@ static void sprite_disegna(uint32_t *out, int h0, int dbl) {
         int coppia = n / 2;
         /* uno sprite ripetuto a passo fisso (il bordo dell'acqua) continua nelle colonne in piu' */
         int passo = 0, giri = 0;
-        if (s_destra_riga && s->n_copie >= 3) {
+        if ((s_destra_riga || s_masc_riga) && s->n_copie >= 3) {
             int u = s->man && !s->man_tardi ? s->man_h : s->copie[s->n_copie - 1].h;
             int pu = s->man && !s->man_tardi ? s->copie[s->n_copie - 1].h : s->copie[s->n_copie - 2].h;
             passo = u - pu;
-            if (passo > 0) giri = s_destra_riga / passo + 1;
+            if (passo > 0 && s_destra_riga) giri = s_destra_riga / passo + 1;
+            if (passo > 0) s_bordo_passo = passo;
         }
         for (int k = 0; k <= s->n_copie; k++) {
             int h; uint16_t a, b;
@@ -762,6 +822,7 @@ static void sprite_disegna(uint32_t *out, int h0, int dbl) {
                 if (strato == 1 && coppia >= (dbl ? pf1p : pf2p)) continue;
                 if (strato == 2 && coppia >= pf2p) continue;
                 out[x] = col[c - 1];
+                if (s_masc_riga) s_masc_riga[x] = (uint8_t)(16 + n);
             }
         }
     }
@@ -791,7 +852,7 @@ static struct {
     struct { int t; uint16_t v; } ddf[8];
     /* i colori cambiati dal copper in questa riga, con la posizione del pennello (pixel bassa risoluzione) */
     int col_riga, n_col;
-    struct { int px; uint16_t reg, prima, dopo; uint32_t prima_c, dopo_c; } col[64];   /* _c: a 24 bit */
+    struct { int px; uint16_t reg, prima, dopo; uint32_t prima_c, dopo_c; } col[192];   /* _c: a 24 bit */
     /* scritture del copper oltre la fine della finestra: valgono dalla riga dopo */
     int n_rinv;
     struct { uint16_t reg, v; } rinv[32];
@@ -891,7 +952,7 @@ static void video_copper_riga(int riga) {
             if (reg >= 0x180 && reg < 0x1C0) {             /* un colore: dove nella riga */
                 s_col_24 = g_amiga_colore_24 && !g_amiga_aga ? g_amiga_colore_24(s_vid.pc - 2, i2) : 0;
                 if (s_vid.col_riga != riga) { s_vid.col_riga = riga; s_vid.n_col = 0; }
-                if (s_vid.n_col < 64) {
+                if (s_vid.n_col < 192) {
                     s_vid.col[s_vid.n_col].px = s_pennello;
                     s_vid.col[s_vid.n_col].reg = (uint16_t)reg;
                     s_vid.col[s_vid.n_col].prima = s_custom[reg / 2];
@@ -974,6 +1035,7 @@ static void video_disegna_riga(int riga) {
     int v1_vis = g_amiga_ntsc && v1 > (int)AMIGA_RIGHE_QUADRO ? (int)AMIGA_RIGHE_QUADRO : v1;
     if (v1_vis - v0 >= 64) s_altezza_visibile = v1_vis - v0 < AMIGA_ALTEZZA ? v1_vis - v0 : AMIGA_ALTEZZA;
     if (h1 - h0 >= 64) s_larghezza_visibile = h1 - h0 < AMIGA_LARGHEZZA - 2 * g_amiga_largo ? h1 - h0 : AMIGA_LARGHEZZA - 2 * g_amiga_largo;
+    if ((g_amiga_zoom > 100 || g_amiga_scena) && riga >= v1 && s_vid.v0_rif >= 0 && riga - s_vid.v0_rif < AMIGA_ALTEZZA) sprite_oltre(riga - s_vid.v0_rif, s_vid.h0_rif);
     if (riga < v0 || riga >= v1) return;
     if (s_vid.v0_rif < 0) { s_vid.v0_rif = v0; s_vid.h0_rif = h0; }
     /* la finestra di questa riga: un inizio prima del sincronismo ($18) non apre mai la finestra
@@ -1038,6 +1100,18 @@ static void video_disegna_riga(int riga) {
             largo += destra;
         }
         s_destra_riga = destra;
+        int zoom = (g_amiga_zoom > 100 || g_amiga_scena) && y < AMIGA_ALTEZZA;
+        s_masc_riga = NULL;
+        if (zoom) {
+            sprite_oltre(y, h0);
+            amiga_riga_t *z = &s_righe[y];
+            z->valida = 1; z->riga = riga; z->con0 = con0; z->con1 = con1; z->con2 = con2; z->primo = primo;
+            for (int p = 0; p < 6; p++) z->pt[p] = p < piani_dma ? s_vid.pt[p] : 0;
+            s_masc_riga = &s_masc[y * AMIGA_LARGHEZZA + g_amiga_largo];
+            memset(&s_masc[y * AMIGA_LARGHEZZA], 0, AMIGA_LARGHEZZA);
+            s_interi_riga = &s_interi[y * AMIGA_LARGHEZZA + g_amiga_largo];
+            memset(&s_interi[y * AMIGA_LARGHEZZA], 0, AMIGA_LARGHEZZA);
+        }
         out += g_amiga_largo;
         uint16_t tenuto = s_custom[0x180 / 2];
         uint32_t *marchi = &s_marchi_quadro[y * AMIGA_LARGHEZZA];
@@ -1054,6 +1128,7 @@ static void video_disegna_riga(int riga) {
             scrivi_colore((int)(s_vid.col[k].reg - 0x180) / 2, s_vid.col[k].prima);
             if (!g_amiga_aga) s_tavolozza[(s_vid.col[k].reg - 0x180) / 2] = s_vid.col[k].prima_c;
         }
+        if (g_amiga_colori_riga && !g_amiga_aga) g_amiga_colori_riga(y, &s_custom[0x180 / 2], s_tavolozza);
         static uint32_t secondo[AMIGA_LARGHEZZA + 64], solo_pf[AMIGA_LARGHEZZA + 64];   /* hires: il punto dispari */
         uint32_t *sec = secondo + 32 + g_amiga_largo, *pf0 = solo_pf + 32 + g_amiga_largo;
         uint8_t strato0 = 0;
@@ -1066,6 +1141,7 @@ static void video_disegna_riga(int riga) {
                 prossimo_col++;
             }
             if (sub) strato0 = s_strato[x];
+            if (zoom && x == normale / 2) memcpy(s_righe[y].tavolozza, s_tavolozza, sizeof s_righe[y].tavolozza);
             int col = 0;
             uint32_t marchio = 0;
             for (int p = 0; p < piani; p++) {
@@ -1138,7 +1214,14 @@ static void video_disegna_riga(int riga) {
             scrivi_colore((int)(s_vid.col[prossimo_col].reg - 0x180) / 2, s_vid.col[prossimo_col].dopo);
                 if (s_vid.col[prossimo_col].dopo_c) s_tavolozza[(s_vid.col[prossimo_col].reg - 0x180) / 2] = s_vid.col[prossimo_col].dopo_c;
         }
+        if (zoom) {
+            memcpy(&s_sotto[y * AMIGA_LARGHEZZA], &s_quadro[y * AMIGA_LARGHEZZA], AMIGA_LARGHEZZA * 4);
+            memcpy(&s_strati[y * AMIGA_LARGHEZZA], s_strato_mem, AMIGA_LARGHEZZA);
+            s_bordo_passo = 0;
+        }
         if (piani_dma > 0) sprite_disegna(out, h0, dbl);
+        if (zoom) s_righe[y].bordo_passo = s_bordo_passo;
+        s_masc_riga = NULL;
         if (apre > 0)                                  /* finestra aperta piu' a destra o chiusa */
             for (int x = -lr; x < largo + lr && x < apre; x++) out[x] = s_tavolozza[0];
         /* la riga a risoluzione doppia: dove sprite o finestra hanno cambiato il punto vale quello */
@@ -1170,6 +1253,8 @@ static void video_inizia(void) {
     if (!(s_custom[0x100 / 2] & 0x0004))
         for (int i = 0; i < ALTO_L * AMIGA_ALTEZZA * 2; i++) s_quadro_alto[i] = 0xFF000000u;
     s_alto_ora = 0;
+    s_vista_w = s_vista_h = 0;
+    for (int y = 0; y < AMIGA_ALTEZZA; y++) s_righe[y].valida = 0;
     if (s_destra_piani) s_destra_quadro = s_destra_visto;    /* a schermo spento resta com'era */
     if (!g_amiga_destra) s_destra_quadro = 0;
     s_destra_visto = s_destra_piani = 0;
@@ -1299,8 +1384,8 @@ int amiga_hw_riga_di(uint32_t a) {
 }
 
 const uint32_t *amiga_hw_marchi_quadro(void) { return g_amiga_marchi ? s_marchi_quadro : NULL; }
-int amiga_hw_altezza_visibile(void) { return s_altezza_visibile; }
-int amiga_hw_larghezza_visibile(void) { return s_larghezza_visibile + 2 * g_amiga_largo + (s_destra_quadro ? g_amiga_destra : 0); }
+int amiga_hw_altezza_visibile(void) { return s_vista_h ? s_vista_h : s_altezza_visibile; }
+int amiga_hw_larghezza_visibile(void) { return s_vista_w ? s_vista_w : s_larghezza_visibile + 2 * g_amiga_largo + (s_destra_quadro ? g_amiga_destra : 0); }
 
 void amiga_hw_tasto(uint8_t raw, int rilasciato) {
     if (s_n_tasti < (int)sizeof s_tasti) s_tasti[s_n_tasti++] = (uint8_t)(raw | (rilasciato ? 0x80 : 0));

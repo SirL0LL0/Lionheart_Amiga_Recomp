@@ -160,6 +160,7 @@ typedef struct {
     int zona_morta;                  /* delle levette, in percento */
     int campo;                       /* campo visivo del 3D ridisegnato: CAMPO_* (amiga_video_gl.h) */
     int lingua;                      /* LINGUA_ITALIANO / LINGUA_INGLESE */
+    int zoom;                        /* 100, 125, 150: quanto livello si vede (g_amiga_zoom) */
     int formato;                     /* 0 = 4:3, 1 = schermo largo (16:9), 2 = adattivo (16:9 se il monitor e' largo) */
     int vsync;                       /* VSYNC_ACCESO, VSYNC_SPENTO, VSYNC_ADATTIVO (come il launcher) */
     char disco[512];                 /* il floppy scelto (uno dei quattro IPF), "" = nessuno */
@@ -231,6 +232,7 @@ static void leggi_impostazioni(impostazioni_t *s) {
         else if (!strcmp(k, "sorgente")) s->sorgente = v == 2 ? 2 : 1;
         else if (!strcmp(k, "zona_morta")) s->zona_morta = v >= 0 && v <= 100 ? v : 18;
         else if (!strcmp(k, "campo")) s->campo = v >= 0 && v < AMIGA_CAMPI ? v : CAMPO_4_3;
+        else if (!strcmp(k, "zoom")) s->zoom = v == 125 || v == 150 ? v : 100;
         else if (!strcmp(k, "formato_16_9")) s->formato = v >= 0 && v <= 2 ? v : 0;
         else if (!strcmp(k, "vsync")) s->vsync = v >= 1 && v <= 3 ? v : 1;
         else if (!strcmp(k, "lingua")) s->lingua = v == LINGUA_INGLESE ? LINGUA_INGLESE : LINGUA_ITALIANO;
@@ -254,8 +256,8 @@ static void scrivi_impostazioni(const impostazioni_t *s) {
     fprintf(f, "scala_intera=%d\naspetto=%d\nsalta_intro=%d\ndebug=%d\n", s->intera,
             s->aspetto == ASPETTO_NTSC ? ASPETTO_PAL : s->aspetto, s->salta_intro, s->debug);
     fprintf(f, "sorgente=%d\nlingua=%d\ndisco=%s\n", s->sorgente, s->lingua, s->disco);
-    fprintf(f, "versione_tasti=%d\nzona_morta=%d\ncampo=%d\nformato_16_9=%d\nvsync=%d\n", VERSIONE_TASTI, s->zona_morta,
-            s->campo, s->formato, s->vsync);
+    fprintf(f, "versione_tasti=%d\nzona_morta=%d\ncampo=%d\nformato_16_9=%d\nzoom=%d\nvsync=%d\n", VERSIONE_TASTI, s->zona_morta,
+            s->campo, s->formato, s->zoom, s->vsync);
     for (int i = 0; i < AZ_NUMERO; i++)
         fprintf(f, "tasto%d=%d\npad%d=%d\n", i, s->ass.tasto[i], i, s->ass.pad[i]);
     fclose(f);
@@ -780,6 +782,8 @@ static void fine_quadro(void) {
     }
     ingressi_sdl();
     if (s_ingressi_test[0]) ingressi_test();       /* dopo: ingressi_sdl azzera il mouse */
+    /* AMIGA_FOTO_MENU=quadro: apre il menu, lo fotografa in foto_menu.bmp ed esce */
+    if (s_gl && getenv("AMIGA_FOTO_MENU") && (long)s_quadri == atol(getenv("AMIGA_FOTO_MENU"))) amiga_menu_apri();
     if (amiga_menu_aperto()) ciclo_menu();
     /* 50 Hz PAL veri (un quadro = AMIGA_CICLI_QUADRO cicli), con un passo fisso che non si azzera.
      * Col vsync (vsync_attivo) lo scambio dell'immagine aspetta il monitor: niente tearing.  Se il
@@ -879,6 +883,18 @@ static void a_formato(int verso) {
     scrivi_impostazioni(&s_imp);
 }
 static int ok_formato(void) { return g_amiga_formato_possibile; }
+int g_amiga_zoom = 100, g_amiga_zoom_possibile;
+static void v_zoom(char *b, size_t n) {
+    if (s_imp.zoom <= 100) snprintf(b, n, "Zoom: %s  < >", TT("no", "off"));
+    else snprintf(b, n, "Zoom: %s  < >", s_imp.zoom == 125 ? "1.25x" : "1.5x");
+}
+static void a_zoom(int verso) {
+    int k = s_imp.zoom == 150 ? 2 : s_imp.zoom == 125 ? 1 : 0;
+    s_imp.zoom = 100 + 25 * ((k + (verso < 0 ? 2 : 1)) % 3);
+    g_amiga_zoom = s_imp.zoom;
+    scrivi_impostazioni(&s_imp);
+}
+static int ok_zoom(void) { return g_amiga_zoom_possibile; }
 /* il gioco puo' preparare l'immagine di un quadro e rimettere la memoria dopo averla disegnata */
 void (*g_amiga_prima_del_disegno)(void);
 void (*g_amiga_dopo_il_disegno)(void);
@@ -994,6 +1010,7 @@ static void a_esci(int verso) { if (verso == 0) exit(0); }
 static const amiga_voce_menu_t s_voci_runner[] = {
     { v_schermo, a_schermo, ok_schermo },
     { v_formato, a_formato, ok_formato },
+    { v_zoom, a_zoom, ok_zoom },
     { v_vsync, a_vsync, NULL },
     { v_intero, a_intero, NULL },
     { v_finestra, a_finestra, ok_finestra },
@@ -1009,6 +1026,27 @@ static const amiga_voce_menu_t s_voci_runner[] = {
 /* il gioco e' fermo dentro fine_quadro finche' il menu e' aperto: si
  * ridisegna l'ultimo quadro con il menu sopra, l'audio si svuota */
 static int s_nel_menu;
+
+/* Il menu si disegna sopra la finestra e non nei punti del gioco: il quadro cambia misura (intro, livelli, zoom) e con
+ * lui il menu usciva enorme e tagliato, o minuscolo.  Punti interi, circa 230-340 righe nell'altezza della finestra */
+static void menu_sulla_finestra(void) {
+    static uint32_t menu[1024 * 512];
+    int w, h;
+    amiga_video_gl_finestra(&w, &h);
+    int grande = h / 230, stretto = w / 320;                 /* 320 colonne: le voci piu' lunghe */
+    if (stretto < grande) grande = stretto;
+    if (grande < 1) grande = 1;
+    while (w / grande > 1024 || h / grande > 512) grande++;
+    int ml = w / grande, ma = h / grande;
+    if (ml < 1 || ma < 1) return;
+    memset(menu, 0, (size_t)ml * (size_t)ma * sizeof menu[0]);
+    amiga_menu_disegna(menu, ml, ma);
+    for (int i = 0; i < ml * ma; i++) if (menu[i] == 0xFF000000u) menu[i] = 0xC0000000u;    /* il gioco in penombra */
+    amiga_video_gl_sopra(menu, ml, ma);
+    if (amiga_hw_framebuffer_alto()) amiga_video_gl_presenta_alto(amiga_hw_framebuffer_alto());
+    else amiga_video_gl_presenta(amiga_hw_framebuffer());
+    amiga_video_gl_sopra(NULL, 0, 0);
+}
 static void ciclo_menu(void) {
     if (s_nel_menu) return;                     /* un'azione del menu che fa girare il gioco */
     s_nel_menu = 1;
@@ -1021,10 +1059,12 @@ static void ciclo_menu(void) {
             amiga_ingressi_evento(&ev);         /* joypad collegati/scollegati */
             amiga_menu_evento(&ev);
         }
-        memcpy(copia, amiga_hw_framebuffer(), sizeof copia);
-        amiga_menu_disegna(copia, AMIGA_LARGHEZZA, amiga_hw_altezza_visibile());   /* al centro di cio' che si vede */
-        if (s_gl) amiga_video_gl_presenta(copia);
-        else {
+        if (s_gl) {
+            menu_sulla_finestra();
+            if (getenv("AMIGA_FOTO_MENU")) { amiga_video_gl_foto("foto_menu.bmp"); exit(0); }
+        } else {
+            memcpy(copia, amiga_hw_framebuffer(), sizeof copia);
+            amiga_menu_disegna(copia, AMIGA_LARGHEZZA, amiga_hw_altezza_visibile());   /* al centro di cio' che si vede */
             SDL_UpdateTexture(s_tex, NULL, copia, AMIGA_LARGHEZZA * 4);
             SDL_RenderClear(s_ren);
             copia_sdl();
@@ -1439,6 +1479,9 @@ int main(int argc, char **argv) {
         s_imp.formato = f >= 0 && f <= 2 ? f : 1;
     }
     g_amiga_formato_largo = formato_effettivo();
+    if (getenv("AMIGA_ZOOM")) s_imp.zoom = atoi(getenv("AMIGA_ZOOM"));      /* per le prove: 100, 125, 150 */
+    if (s_imp.zoom != 125 && s_imp.zoom != 150) s_imp.zoom = 100;
+    g_amiga_zoom = s_imp.zoom;
     /* Zool e' un gioco A1200: sempre la CPU veloce (niente voce nel menu ne' chiave in impostazioni.ini);
      * AMIGA_CPU=0 solo per le prove */
     imp.cpu = s_imp.cpu = 1;

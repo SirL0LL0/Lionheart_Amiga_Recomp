@@ -65,7 +65,9 @@ static PFNGLCHECKFRAMEBUFFERSTATUSPROC p_CheckFramebufferStatus;
 
 static SDL_Window *s_win;
 static SDL_GLContext s_ctx;
-static GLuint s_tex, s_prog;
+static GLuint s_tex, s_prog, s_prog_menu, s_tex_menu;
+static const uint32_t *s_sopra_px;
+static int s_sopra_w, s_sopra_h;
 static GLint u_modo, u_src, u_out;
 /* gli ingranditori: un programma ciascuno; FSR scrive prima in s_fbo */
 static GLuint s_prog_morbido, s_prog_xbr, s_prog_easu, s_prog_rcas;
@@ -431,6 +433,14 @@ static const char *FS_EASU =
     "}\n";
 
 /* le facce: punti in pixel del quadro, una tinta */
+static const char *VS_MENU =
+    "#version 120\n"
+    "attribute vec2 pos; varying vec2 uv;\n"
+    "void main() { uv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5); gl_Position = vec4(pos, 0.0, 1.0); }\n";
+static const char *FS_MENU =
+    "#version 120\n"
+    "uniform sampler2D tex; varying vec2 uv;\n"
+    "void main() { gl_FragColor = texture2D(tex, uv); }\n";
 static const char *VS_TINTA =
     "#version 120\n"
     "attribute vec2 pos;\n"
@@ -590,6 +600,7 @@ int amiga_video_gl_init(SDL_Window *win, int modo) {
     u_modo = p_GetUniformLocation(s_prog, "modo");
     u_src = p_GetUniformLocation(s_prog, "src");
     u_out = p_GetUniformLocation(s_prog, "dst");
+    s_prog_menu = programma(VS_MENU, FS_MENU);
     s_prog_morbido = programma(VS2, FS_MORBIDO);
     s_prog_xbr = programma(VS2, FS_XBR);
     s_prog_tinta = programma(VS_TINTA, FS_TINTA);
@@ -811,6 +822,25 @@ static int disegna_3d(int colonne, int righe, const int *largo, const int *centr
     return 1;
 }
 
+void amiga_video_gl_sopra(const uint32_t *pixel, int w, int h) { s_sopra_px = s_prog_menu ? pixel : NULL; s_sopra_w = w; s_sopra_h = h; }
+void amiga_video_gl_finestra(int *w, int *h) { SDL_GL_GetDrawableSize(s_win, w, h); }
+
+static void disegna_sopra(int w, int h) {
+    if (!s_sopra_px) return;
+    if (!s_tex_menu) glGenTextures(1, &s_tex_menu);
+    glBindTexture(GL_TEXTURE_2D, s_tex_menu);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, s_sopra_w, s_sopra_h, 0, GL_BGRA, GL_UNSIGNED_BYTE, s_sopra_px);
+    glViewport(0, 0, w, h);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    disegna(s_prog_menu, (float)s_sopra_w, (float)s_sopra_h, (float)w, (float)h, 0);
+    glDisable(GL_BLEND);
+}
+
 static int s_scala = 1;                       /* 2: la texture e' il quadro a risoluzione doppia */
 
 void amiga_video_gl_presenta(const uint32_t *pixel) {
@@ -869,6 +899,7 @@ void amiga_video_gl_presenta_area(const uint32_t *pixel, int colonne, int righe)
         p_EnableVertexAttribArray(0);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
+    disegna_sopra(w, h);
     s_ultimo_w = w; s_ultimo_h = h;
     SDL_GL_SwapWindow(s_win);
 }

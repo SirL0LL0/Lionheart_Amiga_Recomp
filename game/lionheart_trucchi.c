@@ -39,6 +39,7 @@ extern uint64_t g_os_quadri;
 static int s_energia, s_invuln, s_vite, s_continua;       /* salvati in trucchi.ini */
 static int s_volo;                                         /* solo per questa partita */
 static int s_volo_acceso;
+static int s_corsa;                                        /* solo per le prove */
 static int s_scelto;                                       /* livello scelto nel menu */
 static int s_chiedi_livello = -1, s_chiedi_thalion, s_chiedi_cuori, s_chiedi_spada;
 
@@ -67,7 +68,7 @@ static void scrivi(void) {
 }
 
 /* LIONHEART_TRUCCHI="nome:quadro,...": le voci del menu a quei quadri, per le prove senza finestra
- * (energia, invuln, vite, continua, volo, thalion, cuori, spada, livelloN con N da 0) */
+ * (energia, invuln, vite, continua, volo, corsa: lo scorrimento automatico a 8 punti per giro, zoom: il valore dopo, thalion, cuori, spada, livelloN con N da 0) */
 static void prove(void) {
     static const char *e; static int letto;
     if (!letto) { e = getenv("LIONHEART_TRUCCHI"); letto = 1; }
@@ -82,6 +83,8 @@ static void prove(void) {
             else if (!strcmp(nome, "vite")) s_vite = 1;
             else if (!strcmp(nome, "continua")) s_continua = 1;
             else if (!strcmp(nome, "volo")) s_volo = !s_volo;
+            else if (!strcmp(nome, "zoom")) g_amiga_zoom = g_amiga_zoom >= 150 ? 100 : g_amiga_zoom + 25;
+            else if (!strcmp(nome, "corsa")) s_corsa = !s_corsa;
             else if (!strcmp(nome, "thalion")) s_chiedi_thalion += 25;
             else if (!strcmp(nome, "cuori")) s_chiedi_cuori++;
             else if (!strcmp(nome, "spada")) s_chiedi_spada++;
@@ -96,6 +99,7 @@ static void prove(void) {
 /* a ogni giro del ciclo del livello; esegui() chiama una routine del gioco */
 void lionheart_trucchi_ciclo(void (*esegui)(uint32_t)) {
     prove();
+    if (s_corsa && m68k_read32(0x115D74u)) m68k_write32(0x115D74u, 0x80000u);
     if (m68k_read8(0x102845u)) s_volo = 0;                 /* la cavalcata: vedi volo_possibile */
     int cuori = 0, vite = 0, thalion = 0;                  /* cosa ridisegnare nel pannello */
     if (s_chiedi_cuori) {

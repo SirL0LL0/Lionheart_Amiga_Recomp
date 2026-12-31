@@ -163,7 +163,8 @@ add_executable(LionheartRecomp
     game/lionheart_trucchi.c
     game/lionheart_largo.c
     game/lionheart_cielo.c
-    game/lionheart_catapulte.c
+    game/lionheart_zoom.c
+    game/lionheart_catapulte.c game/lionheart_catene.c game/lionheart_mine.c
     game/lionheart_kit.c
     game/lionheart_dischi.c
     game/imploder.c

@@ -15,8 +15,8 @@ void amiga_imposta_ntsc(int ntsc);
 #define AMIGA_CICLI_RIGA    454u                 /* riga: 227 cicli colore */
 #define AMIGA_RIGHE_QUADRO  g_amiga_righe_quadro /* PAL 313 (50 Hz, quadro lungo), NTSC 262 */
 #define AMIGA_CICLI_QUADRO  (AMIGA_CICLI_RIGA * AMIGA_RIGHE_QUADRO)
-#define AMIGA_LARGHEZZA     512                  /* il framebuffer: overscan e schermo largo */
-#define AMIGA_ALTEZZA       288
+#define AMIGA_LARGHEZZA     640                  /* il framebuffer: overscan, schermo largo e zoom */
+#define AMIGA_ALTEZZA       384
 #define AMIGA_LARGHEZZA_GIOCO 320                /* colonne usate di solito (per la finestra) */
 #define AMIGA_ALTEZZA_GIOCO 256                  /* righe usate di solito (PAL) */
 #define AMIGA_PAR           (4.0 / 3.0 * 256.0 / 320.0)   /* forma del pixel lowres PAL su un 4:3 */
@@ -46,6 +46,12 @@ extern int g_amiga_largo;
 extern int (*g_amiga_riga_larga)(int riga);
 /* il gioco sa il colore a 24 bit (0xFFrrggbb) della parola di colore v che il copper legge ad a; 0 = quello OCS */
 extern uint32_t (*g_amiga_colore_24)(uint32_t a, uint16_t v);
+/* i colori della riga y (0 = la prima del quadro) prima di disegnarla: il gioco puo' ritoccarli (NULL = niente) */
+extern void (*g_amiga_colori_riga)(int y, const uint16_t *amiga, uint32_t *tavolozza);
+/* il gioco ricompone il quadro anche a zoom 100 (servono righe, strati e sprite) */
+extern int g_amiga_scena;
+/* dove comincia lo sprite n sotto il pannello (dalla riga 18); 0 = non c'e' */
+int amiga_hw_sprite_dove(int n, int *x, int *y);
 extern int g_amiga_pf2_riga, g_amiga_pf2_periodo;
 /* formato scelto (menu, impostazioni.ini, AMIGA_FORMATO=1): 1 = 16:9.  Il gioco lo legge e
  * mette g_amiga_formato_possibile = 1 se lo sa fare (amiga_glue.c) */
@@ -56,6 +62,28 @@ extern int g_amiga_formato_largo, g_amiga_formato_possibile;
 extern int g_amiga_destra;
 extern uint32_t g_amiga_destra_da, g_amiga_destra_a;
 extern int (*g_amiga_destra_periodo)(uint32_t a);
+/* Zoom (percento, 100 = spento): il gioco disegna come sempre; dopo (g_amiga_dopo_il_disegno) compone una vista piu'
+ * grande attorno al suo quadro, con i registri di ogni riga, e ne dice la misura con amiga_hw_vista.
+ * g_amiga_zoom_possibile lo accende il gioco che lo sa fare (voce del menu in amiga_glue.c) */
+extern int g_amiga_zoom, g_amiga_zoom_possibile;
+typedef struct {
+    int valida, riga;                            /* disegnata; riga del pennello */
+    uint32_t pt[6], tavolozza[32];               /* puntatori all'inizio; colori a meta' della riga */
+    uint16_t con0, con1, con2;
+    int primo;                                   /* colonna del primo pixel letto */
+    int bordo_passo;                             /* sprite manuali ripetuti (bordo dell'acqua): ogni quanti punti */
+} amiga_riga_t;
+const amiga_riga_t *amiga_hw_riga(int y);        /* NULL se non c'e' (o con lo zoom spento) */
+const uint32_t *amiga_hw_sotto(void);            /* il quadro senza gli sprite */
+/* gli sprite del DMA anche fuori dalla finestra: il colore del punto x (da -AMIGA_OLTRE), y (0 = prima riga; anche sotto
+ * l'ultima), 0 = niente.  canale: come amiga_hw_maschera_sprite */
+#define AMIGA_OLTRE 64
+uint32_t amiga_hw_sprite_oltre(int x, int y, uint8_t *canale);
+const uint8_t *amiga_hw_sprite_interi(void);     /* registro colore (17-31) degli sprite non attaccati, anche dove un piano li copre */
+const uint8_t *amiga_hw_strato(void);            /* 0 sfondo, 1 PF1 (o piani), 2 PF2 */
+const uint8_t *amiga_hw_maschera_sprite(void);   /* 0, 1-8 canale DMA, 16+canale manuale: solo i punti che si vedono */
+uint32_t *amiga_hw_quadro_scrivibile(void);
+void     amiga_hw_vista(int colonne, int righe); /* misura visibile di questo quadro */
 /* intorno al disegno di ogni quadro (amiga_glue.c): il gioco prepara un'immagine diversa (oggetti a
  * meta' strada) e dopo rimette la memoria */
 extern void (*g_amiga_prima_del_disegno)(void);

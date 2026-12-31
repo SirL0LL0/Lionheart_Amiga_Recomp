@@ -185,7 +185,9 @@ static uint32_t file_nuovo(const char *nome) {
     return 0;
 }
 
+void lionheart_effetti_ferma(void);                          /* lionheart_spec.c */
 static uint32_t file_leggi(uint32_t h, uint32_t buffer, uint32_t quanti) {
+    lionheart_effetti_ferma();
     if (h < 1 || h > MAX_FILE || !s_file[h - 1].usato) return 0;
     file_t *f = &s_file[h - 1];
     uint32_t restano = f->posizione < f->lung ? f->lung - f->posizione : 0;

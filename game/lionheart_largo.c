@@ -14,6 +14,7 @@
 #include "genesis_runtime.h"
 #include "amiga_hw.h"
 #include "lionheart_largo.h"
+#include "lionheart_zoom.h"
 
 #define EXTRA     64
 #define META      (EXTRA / 2)
@@ -181,6 +182,11 @@ static void sparisci_prima(int decide) {
     uint32_t a5 = g_cpu.A[5] & 0xFFFFFFu, def = m68k_read32(a5 + 4u) & 0xFFFFFFu, posto = (a5 - 0x110A3Au) / 0x8Au;
     if (a5 < 0x110A3Au || posto >= 32 || m68k_read16(def + 0x16u) & 0x6100u) return;     /* solo la finestra normale */
     int cam = m68k_read16(0x115512u), bordo = cam + m68k_read16(0x108F54u);
+    int vx, vy, vw, vh;
+    if (lionheart_zoom_vista(&vx, &vy, &vw, &vh)) {          /* con lo zoom i bordi sono quelli della vista */
+        if (vx < cam) cam = vx;
+        if (vx + vw > bordo) bordo = vx + vw;
+    }
     int sx = m68k_read16(a5 + 0x28u), dx = m68k_read16(a5 + 0x12u);
     int def_sx = m68k_read16(def + 8u), def_dx = m68k_read16(def + 0xCu);
     if (dx >= cam && sx <= bordo) { visto[posto] = def; return; }
@@ -245,7 +251,7 @@ int lionheart_largo_aggancio(uint32_t pc) {
 
 /* il periodo (byte) dello sfondo che comincia ad a: le colonne oltre il fetch sono uguali a quelle un periodo
  * prima; 0 = si legge di seguito, -1 = a specchio (l'immagine e' larga 320 e non si ripete) */
-static int largo_periodo(uint32_t a) {
+int lionheart_largo_periodo(uint32_t a) {
     if (a >= BUF_DA && a < 0x200000u) return 0;              /* il buffer del livello */
     uint32_t de2 = m68k_read32(0x117DE2u), de6 = m68k_read32(0x117DE6u), dea = m68k_read32(0x117DEAu);
     if (m68k_read8(0x102845u)) {                             /* mondo 5 */
@@ -261,7 +267,7 @@ static int largo_periodo(uint32_t a) {
 
 void lionheart_largo_avvia(void) {
     g_amiga_formato_possibile = 1;
-    g_amiga_destra_periodo = largo_periodo;
+    g_amiga_destra_periodo = lionheart_largo_periodo;
 }
 
 /* le vite (sprite 4, 5 e 7 del pannello) stanno al bordo destro: x 240-262 in 4:3, EXTRA piu' in la' in 16:9 */

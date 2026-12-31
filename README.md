@@ -37,13 +37,21 @@ ADF images and cracked versions are not supported.
 
 - **Widescreen 16:9**: the levels show 344 pixels instead of 280. Menus, intro and story screens stay 4:3, centred.
   4:3 is still there, in the launcher or in the pause menu (a change applies from the next level or life).
+- **Zoom out**: 1.25x or 1.5x from the pause menu, in 4:3 and 16:9, to see more of the level. In some boss fights the
+  view closes back to the normal size.
 - **Jump button**: the game's own two-button mode works with any key or gamepad button.
 - **Music and sound effects together**: on the Amiga every effect silences one voice of the music; here the effects
   have channels of their own.
-- **24-bit skies**: smooth gradients instead of the original flickering ones (can be turned off).
+- **24-bit skies**: smooth gradients instead of the original flickering ones, and smooth clouds in the dragon flight
+  (can be turned off).
+- **Dragon flight at 50 fps**: the original updates this level 25 times per second; here an in-between frame is drawn,
+  at the same game speed (can be turned off).
 - **Save states**: F5 / F9, during play.
 - **Catapults re-arm as soon as they are off screen**: in the original, firing one without standing on the boulder
   can leave you stuck until you lose a life.
+- **Bugs of the original fixed**: a crash when a leaping enemy is wounded in mid-air, a platform on a chain that could
+  vanish in the rising water shaft, chain platforms that jumped back to their start, and wrong colours in the last boss
+  room.
 - **Cheats** in the pause menu: infinite energy, lives and continues, invulnerability, thalion, hearts, sword, free
   flight, level select.
 - **No disk swapping**: the four disks are read directly from the IPF files, in memory.
@@ -52,6 +60,8 @@ ADF images and cracked versions are not supported.
   window scale, fullscreen, vsync, English and Italian.
 
 ![The ride in 16:9](media/level_ride.png)
+
+![16:9 with 1.5x zoom out](media/level_zoom.png)
 
 ## Accuracy
 
